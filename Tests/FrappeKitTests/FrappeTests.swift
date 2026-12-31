@@ -83,13 +83,16 @@ final class FrappeTests: XCTestCase {
     /// Le pack d'essai a un choc à 0,9 et un à 0,5, puis un reste très faible.
     func testAFaintPressIsNotFullyRaised() throws {
         let pack = try makePack()
-        let config = #"{"name":"Bas","audio_file":"son.wav","definitions":{"KeyA":{"timing":[[0,110]]},"KeyS":{"timing":[[110,200]]},"KeyD":{"timing":[[130,200]]}}}"#
+        let config = #"{"name":"Bas","audio_file":"son.wav","definitions":{"KeyA":{"timing":[[0,110]]},"KeyS":{"timing":[[110,200]]},"KeyD":{"timing":[[130,200],[0,110]]}}}"#
         try Data(config.utf8).write(to: pack.appendingPathComponent("config.json"))
         let sounds = try SoundPack(pack)
         func level(_ code: UInt16) -> Float { let down = sounds[code]!.down; return peak(down, 0..<Int(down.frameLength)) }
         XCTAssertEqual(level(0), 0.5, accuracy: 0.02)
         XCTAssertEqual(level(1), 0.5, accuracy: 0.02)
         XCTAssertLessThan(level(2), 0.2)
+        // Le relâchement, enregistré bien plus fort, reste sous l'appui.
+        let up = try XCTUnwrap(sounds[2]?.up)
+        XCTAssertEqual(peak(up, 0..<Int(up.frameLength)), level(2) / 2, accuracy: 0.01)
     }
 
     /// Une touche que le pack ignore sonne quand même.
@@ -172,6 +175,20 @@ final class FrappeTests: XCTestCase {
         let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
         XCTAssertEqual(try player.engine.renderOffline(4800, to: buffer), .success)
         return (0..<4800).map { max(abs(buffer.floatChannelData![0][$0]), abs(buffer.floatChannelData![1][$0])) }
+    }
+
+    /// Les premières touches ne partent pas plus fort que les suivantes.
+    func testTheFirstKeysAreNotLouder() throws {
+        let player = Player(), format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        try player.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 9600)
+        player.load(try makePack())
+        let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 9600)!
+        for key in 1...20 {
+            player.play(0, down: true, volume: 0.05)
+            player.settle()
+            XCTAssertEqual(try player.engine.renderOffline(9600, to: buffer), .success)
+            XCTAssertLessThan(peak(buffer, 0..<9600), 0.1, "touche \(key)")
+        }
     }
 
     /// Après une pause, le moteur redémarre : les voix déjà utilisées doivent sonner de nouveau.

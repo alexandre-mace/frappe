@@ -140,9 +140,9 @@ public struct SoundPack {
         }
         let loudest = keys.map { peak($0.down) }.max() ?? 0
         for key in keys {
-            let gain = 0.5 / max(peak(key.down), loudest / 3, 1e-6)
+            let press = peak(key.down), gain = 0.5 / max(press, loudest / 3, 1e-6)
             scale(key.down, gain)
-            if let up = key.up { scale(up, min(gain, 0.25 / max(peak(up), 1e-6))) }
+            if let up = key.up { scale(up, gain * min(1, 0.5 * press / max(peak(up), 1e-6))) }
         }
     }
 }
