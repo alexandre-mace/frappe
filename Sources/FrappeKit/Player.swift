@@ -67,11 +67,15 @@ final class Player {
 
     func play(_ code: UInt16, down: Bool, volume: Float) {
         queue.async { [self] in
-            guard let key = pack?[code], let sound = down ? key.down : key.up, wake() else { return }
+            guard let key = pack?[code], let sound = down ? key.down : key.up else { return }
+            // Le volume est réglé sur le mélangeur, avant de démarrer : changé sur une voix qui part, il
+            // arriverait après le choc, joué trop fort.
+            if keys.outputVolume != volume { keys.outputVolume = volume }
+            guard wake() else { return }
             let voice = voices[next]
             next = (next + 1) % voices.count
             // Deux frappes ne sont jamais tout à fait aussi fortes.
-            voice.volume = volume * Float.random(in: 0.85...1.1)
+            voice.volume = Float.random(in: 0.8...1)
             voice.pan = (Layout.pan[code] ?? 0) * 0.45
             voice.scheduleBuffer(sound, at: nil, options: .interrupts)
             if !voice.isPlaying { voice.play() }
@@ -88,6 +92,8 @@ final class Player {
         }()
         timer.schedule(deadline: .now() + Self.idle, leeway: .seconds(2))
         if engine.isRunning { return true }
+        // Une voix qui jouait avant l'arrêt se dit encore en lecture, et resterait muette.
+        voices.forEach { $0.stop() }
         // Des blocs de 128 échantillons, moins de 3 ms, au lieu de 512.
         if !engine.isInManualRenderingMode, let unit = engine.outputNode.audioUnit {
             var frames: UInt32 = 128

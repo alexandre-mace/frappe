@@ -12,6 +12,7 @@ public final class FrappeTool: NSObject {
     private let player = Player()
     private lazy var listener = KeyListener { [weak self] code, down in self?.play(code, down) }
     private var listening = false
+    private var packObserver: PackObserver?
     private var permissionTimer: Timer?
     /// Lu par la file de l'écoute.
     private let lock = NSLock()
@@ -38,7 +39,17 @@ public final class FrappeTool: NSObject {
 
     public override init() { super.init() }
 
-    public func start() { refresh() }
+    public func start() {
+        // Le pack peut changer depuis l'autre app, ou en ligne de commande.
+        packObserver = PackObserver(defaults) { [weak self] in self?.packChanged() }
+        refresh()
+    }
+
+    private func packChanged() {
+        guard listening else { return }
+        loadPack()
+        sample()
+    }
 
     public func toggle() { toggleEnabled() }
 
@@ -134,11 +145,9 @@ public final class FrappeTool: NSObject {
     }
 
     private func choose(_ id: String) {
+        // Le même pack, remplacé par un nouveau fichier, est à relire aussi.
+        if id == defaults.string(forKey: "pack") { packChanged() }
         defaults.set(id, forKey: "pack")
-        if listening {
-            loadPack()
-            sample()
-        }
         onChange?()
     }
 
@@ -174,5 +183,33 @@ public final class FrappeTool: NSObject {
     @objc private func openSettings() {
         KeyListener.requestAccess()
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")!)
+    }
+}
+
+/// Prévient quand le pack choisi change, d'où que vienne le changement.
+private final class PackObserver: NSObject {
+    private let defaults: UserDefaults
+    private let onChange: () -> Void
+    private var last: String?
+
+    init(_ defaults: UserDefaults, onChange: @escaping () -> Void) {
+        self.defaults = defaults
+        self.onChange = onChange
+        last = defaults.string(forKey: "pack")
+        super.init()
+        defaults.addObserver(self, forKeyPath: "pack", context: nil)
+    }
+
+    deinit { defaults.removeObserver(self, forKeyPath: "pack") }
+
+    override func observeValue(forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?, context: UnsafeMutableRawPointer?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let pack = defaults.string(forKey: "pack")
+            if pack != last {
+                last = pack
+                onChange()
+            }
+        }
     }
 }

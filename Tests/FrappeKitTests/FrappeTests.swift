@@ -162,6 +162,21 @@ final class FrappeTests: XCTestCase {
         return (0..<4800).map { max(abs(buffer.floatChannelData![0][$0]), abs(buffer.floatChannelData![1][$0])) }
     }
 
+    /// Après une pause, le moteur redémarre : les voix déjà utilisées doivent sonner de nouveau.
+    func testTheKeysStillPlayAfterAPause() throws {
+        let player = Player(), format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2)!
+        try player.engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: 4800)
+        player.load(try makePack())
+        for pass in 1...3 {
+            for _ in 0..<16 { player.play(0, down: true, volume: 0.2) }
+            player.settle()
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4800)!
+            XCTAssertEqual(try player.engine.renderOffline(4800, to: buffer), .success)
+            XCTAssertGreaterThan(peak(buffer, 0..<4800), 0.1, "passe \(pass)")
+            player.engine.stop()
+        }
+    }
+
     func testTheVolumeGoesWellAboveThePackWithoutClipping() throws {
         let quiet = try render(volume: 0.1).max()!, loud = try render(volume: 1).max()!
         XCTAssertEqual(quiet, 0.12, accuracy: 0.05)
