@@ -90,8 +90,11 @@ public final class FrappeTool: NSObject {
         if gain > 0 { player.play(code, down: down, volume: gain) }
     }
 
+    /// macOS n'a pas encore autorisé l'écoute du clavier.
+    public var needsAccess: Bool { enabled && !listening }
+
     public var subtitle: String {
-        if enabled, !listening { return "À autoriser : Surveillance de l'entrée" }
+        if needsAccess { return "À autoriser : Surveillance de l'entrée" }
         if enabled, muted { return "En silence pendant l'appel" }
         return enabled ? pack?.name ?? "Ajoute un pack de sons" : "Un son à chaque touche"
     }
@@ -110,6 +113,12 @@ public final class FrappeTool: NSObject {
         let entry = NSMenuItem(title: "Sons du clavier", action: nil, keyEquivalent: "")
         entry.image = NSImage(systemSymbolName: "keyboard", accessibilityDescription: nil)
         entry.isHidden = !enabled
+        entry.submenu = soundsMenu()
+        return [entry]
+    }
+
+    /// Le pack de sons, le volume et l'autorisation à donner.
+    public func soundsMenu() -> NSMenu {
         let choices = NSMenu()
         let current = pack?.id
         for pack in Library.packs() {
@@ -136,8 +145,7 @@ public final class FrappeTool: NSObject {
             settings.target = self
             choices.addItem(settings)
         }
-        entry.submenu = choices
-        return [entry]
+        return choices
     }
 
     @objc private func packChosen(_ sender: NSMenuItem) {
