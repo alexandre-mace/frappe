@@ -80,6 +80,18 @@ final class FrappeTests: XCTestCase {
         XCTAssertGreaterThan(peak(try XCTUnwrap(key.up), 0..<240), 0.15)
     }
 
+    /// Le pack d'essai a un choc à 0,9 et un à 0,5, puis un reste très faible.
+    func testAFaintPressIsNotFullyRaised() throws {
+        let pack = try makePack()
+        let config = #"{"name":"Bas","audio_file":"son.wav","definitions":{"KeyA":{"timing":[[0,110]]},"KeyS":{"timing":[[110,200]]},"KeyD":{"timing":[[130,200]]}}}"#
+        try Data(config.utf8).write(to: pack.appendingPathComponent("config.json"))
+        let sounds = try SoundPack(pack)
+        func level(_ code: UInt16) -> Float { let down = sounds[code]!.down; return peak(down, 0..<Int(down.frameLength)) }
+        XCTAssertEqual(level(0), 0.5, accuracy: 0.02)
+        XCTAssertEqual(level(1), 0.5, accuracy: 0.02)
+        XCTAssertLessThan(level(2), 0.2)
+    }
+
     /// Une touche que le pack ignore sonne quand même.
     func testAnUnknownKeyBorrowsAnother() throws {
         XCTAssertNotNil(try SoundPack(makePack())[127])

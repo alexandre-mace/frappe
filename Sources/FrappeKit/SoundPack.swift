@@ -65,7 +65,7 @@ public struct SoundPack {
         }
         guard !keys.isEmpty else { throw CocoaError(.fileReadCorruptFile) }
         self.keys = keys
-        cuts.values.forEach(Self.level)
+        Self.level(Array(cuts.values))
     }
 
     /// Une touche sans enregistrement prend celui d'une autre, toujours la même.
@@ -129,17 +129,21 @@ public struct SoundPack {
         return buffer
     }
 
-    /// Toutes les touches au même volume, et la remontée au plus moitié moins forte que la descente.
-    private static func level(_ key: Key) {
+    /// Toutes les touches au même volume, et la remontée au plus moitié moins forte que la descente. Un appui
+    /// enregistré bien plus bas que les autres n'est pas remonté en entier : son souffle s'entendrait.
+    private static func level(_ keys: [Key]) {
         func peak(_ buffer: AVAudioPCMBuffer) -> Float {
             UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)).reduce(0) { max($0, abs($1)) }
         }
         func scale(_ buffer: AVAudioPCMBuffer, _ gain: Float) {
             for index in 0..<Int(buffer.frameLength) { buffer.floatChannelData![0][index] *= gain }
         }
-        let gain = 0.5 / max(peak(key.down), 1e-6)
-        scale(key.down, gain)
-        if let up = key.up { scale(up, min(gain, 0.25 / max(peak(up), 1e-6))) }
+        let loudest = keys.map { peak($0.down) }.max() ?? 0
+        for key in keys {
+            let gain = 0.5 / max(peak(key.down), loudest / 3, 1e-6)
+            scale(key.down, gain)
+            if let up = key.up { scale(up, min(gain, 0.25 / max(peak(up), 1e-6))) }
+        }
     }
 }
 
